@@ -24,3 +24,5 @@ python check_env.py
 ```
 
 期望看到：`OK  API key 已配置：长度 xx，末 4 位 xxxx`
+## 进度
+- [x] Day 0：环境和 API key
