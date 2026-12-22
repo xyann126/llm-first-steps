@@ -13,6 +13,7 @@
 
 import json
 import os
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -51,12 +52,31 @@ model = ChatOpenAI(
 
 
 # ---------- 1. 工具：整个 RAG 的“检索 + 带来源返回”包成一个函数 ----------
+# 引用登记表：同一块资料不管被检索到几次，只占一个编号（每道问题开始时清空）。
+# 修的就是上次发现的毛病：模型连调两次 handbook_search，两边编号都从 [1] 开始、引用会撞号。
+cited: dict[str, int] = {}
+_cite_lock = threading.Lock()  # 模型可能并行调多次 handbook_search，加锁防止编号撞车
+
+
+def reset_citations() -> None:
+    """每道新问题开始前清空登记表，编号从 [1] 重新开始。"""
+    cited.clear()
+
+
 @tool
 def handbook_search(query: str) -> str:
     """在校园手册知识库里检索资料。凡是涉及学校政策、图书馆、奖助学金、宿舍、食堂、校园网、
     体育设施、信息化、实验室、新生报到等问题，都必须先用这个工具查手册。query 传要查的问题。"""
     hits = search(embedder.encode(query), vectors, chunks, top_k=TOP_K)
-    return "\n\n".join(f"[{i}] {c['text']}" for i, (_, c) in enumerate(hits, 1))
+    blocks: list[str] = []
+    for _, c in hits:
+        # 用“块全文”当身份：以前出现过就沿用旧编号，否则发一个新编号
+        with _cite_lock:
+            if c["text"] not in cited:
+                cited[c["text"]] = len(cited) + 1
+            num = cited[c["text"]]
+        blocks.append(f"[{num}] {c['text']}")
+    return "\n\n".join(blocks)
 
 
 @tool
@@ -85,6 +105,7 @@ SYSTEM_PROMPT = """你是一个简洁的中文校园问答助手。你的能力�
 3. 其它闲聊：直接简洁回答，但不要编造学校的任何规定。
 
 如果 handbook_search 返回的资料与问题无关、或者里面没有答案，就回答“手册里没有找到相关信息”，不要猜测。
+引用编号以工具返回的 [n] 为准：多次检索的编号是全局统一的（可能接着上次往下编），不要自己改号。
 非手册来源的信息（时间、天气、算出来的数）不需要标 [编号]。"""
 
 # ---------- 3. create_agent：模型 + 四个工具 + 规则，组成一个会自己调工具的助手 ----------
@@ -126,6 +147,7 @@ def main() -> None:
         if question == "/exit":
             break
 
+        reset_citations()  # 每道新问题，引用编号从 [1] 重新开始
         result = agent.invoke({"messages": [{"role": "user", "content": question}]})
         print()
         show_trace(result["messages"])

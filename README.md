@@ -5,7 +5,7 @@
 ## 环境要求
 
 - Python 3.10+
-- 依赖见 `requirements.txt`：`openai`、`python-dotenv`、`torch`、`sentence-transformers`
+- 依赖见 `requirements.txt`：`openai`、`python-dotenv`、`torch`、`sentence-transformers`、LangChain 系列、`langgraph`、`grandalf`（画图用）
 
 ## 怎么运行
 
@@ -40,6 +40,13 @@ python check_env.py
 | `rag.py` | RAG 问答：检索 top 3 → 拼 prompt → DeepSeek 带引用回答 |
 | `eval_set.json` | RAG 评测集：42 题（34 道可回答 + 8 道无答案） |
 | `eval_rag.py` | RAG 自动评测：检索 / 要点 / 引用 / 拒答 |
+| `langchain_demo.py` | LangChain 入门：ChatOpenAI 的 invoke / stream |
+| `langchain_agent.py` | 用 `@tool` + `create_agent` 重写工具调用 |
+| `langchain_rag.py` | 用 LangChain 组件重写 RAG（切块 / 向量库 / 检索 / 链） |
+| `langgraph_rag.py` | LangGraph 状态图版 RAG：检索 → 评分 → 改写 → 再检索 |
+| `campus_agent.py` | 综合项目：校园问答助手（agent 自己决定查手册 / 调工具） |
+| `agent_eval_extra.json` | 助手的 12 道扩展评测题（天气 / 时间 / 算术 / 闲聊 / 混合） |
+| `eval_agent.py` | 助手自动评测（54 题，含 `--quick` 抽样） |
 
 RAG 运行顺序：
 
@@ -47,6 +54,10 @@ RAG 运行顺序：
 python rag_build.py   # 建库（文档变了才需要重跑）
 python rag.py         # 问答
 python eval_rag.py    # 评测
+python langchain_rag.py
+python langgraph_rag.py
+python campus_agent.py      # 交互式校园助手
+python eval_agent.py        # 助手评测（--quick 抽样，约 40 秒）
 ```
 
 > embedding 模型为 `BAAI/bge-small-zh-v1.5`（约 96MB），脚本已配置 hf-mirror 镜像，本机有缓存后不再联网。
@@ -64,6 +75,23 @@ python eval_rag.py    # 评测
 
 说明：知识库只有 6 篇、25 块且为自建虚构文档，题目与文档对应比较直接，分数会偏乐观。
 
+`langchain_rag.py` 的检索结果与手写版一致（改用 `MarkdownHeaderTextSplitter` 按标题切块后）；`langgraph_rag.py` 演示了检索分数不够 → 改写问题 → 再检索的循环。
+
+## 校园问答助手评测结果
+
+`campus_agent.py` 在 54 道题上的结果（`temperature=0`，`eval_agent.py`）：
+
+| 类别 | 指标 | 结果 |
+|---|---|---|
+| 手册可答题 34 道 | 调了 handbook_search | 34/34 = 100% |
+| | 要点覆盖 | 34/34 = 100% |
+| | 引用编号合法 | 34/34 = 100% |
+| 手册无答案题 8 道 | 先查手册且正确拒答 | 8/8 = 100% |
+| 新增题 12 道 | 工具选择正确 | 12/12 = 100% |
+| | 结果正确（要点 / 正则 / 引用） | 12/12 = 100% |
+
+引用去重：多次调 `handbook_search` 时，同一块资料共用一个编号（全局登记表 `cited`，每题 `reset_citations()` 清空），避免两次检索各自从 `[1]` 编号导致引用撞号。
+
 ## 进度
 
 - [x] Day 0：环境和 API key
@@ -74,3 +102,7 @@ python eval_rag.py    # 评测
 - [x] Day 7：embedding 初体验 `embedding_demo.py`
 - [x] Day 8：手写 RAG：建库 `rag_build.py` + 问答 `rag.py`
 - [x] Day 9：RAG 评测 `eval_set.json` + `eval_rag.py`（42 题全部通过）
+- [x] Day 10：LangChain 组件重写 RAG `langchain_rag.py`
+- [x] Day 11：LangGraph 分支循环 RAG `langgraph_rag.py`
+- [x] Day 12：综合项目校园问答助手 `campus_agent.py`
+- [x] Day 13：引用去重 + 评测集扩展 `agent_eval_extra.json` + `eval_agent.py`（54 题全部通过）
