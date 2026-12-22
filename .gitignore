@@ -3,3 +3,5 @@
 __pycache__/
 *.pyc
 .DS_Store
+rag_index.json
+rag_index.npz
