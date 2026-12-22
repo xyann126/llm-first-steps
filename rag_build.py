@@ -32,6 +32,15 @@ def cosine(a: np.ndarray, b: np.ndarray) -> float:
     return float(a @ b / (np.linalg.norm(a) * np.linalg.norm(b)))
 
 
+def load_embedder() -> SentenceTransformer:
+    """加载 embedding 模型：优先用本机缓存（不联网，速度也快），没有缓存时才联网下载。"""
+    try:
+        return SentenceTransformer(MODEL_NAME, local_files_only=True)
+    except Exception:
+        print("本机没有模型缓存，正在从镜像下载模型……")
+        return SentenceTransformer(MODEL_NAME)
+
+
 def split_markdown(text: str) -> tuple[str, list[tuple[str, str]]]:
     """按 Markdown 的 '## 小节' 把一篇文档拆开，返回 (文章标题, [(小节名, 正文), ...])。"""
     title = ""
@@ -115,7 +124,7 @@ def main() -> None:
         print(f"  [{i:02d}] {c['doc']} / {c['section']}  |  {preview}…")
 
     print("\n正在把每一块变成向量……")
-    model = SentenceTransformer(MODEL_NAME)
+    model = load_embedder()
     vectors = model.encode([c["text"] for c in chunks])
 
     np.savez(INDEX_NPZ, vectors=vectors)
