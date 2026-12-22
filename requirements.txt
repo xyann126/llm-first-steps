@@ -2,3 +2,5 @@ openai
 python-dotenv
 torch
 sentence-transformers
+langchain
+langchain-openai
