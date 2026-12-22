@@ -48,6 +48,8 @@ python check_env.py
 | `agent_eval_extra.json` | 助手的 12 道扩展评测题（天气 / 时间 / 算术 / 闲聊 / 混合） |
 | `eval_agent.py` | 助手自动评测（54 题，含 `--quick` 抽样） |
 | `cite_audit.py` | 引用内容核查：`[n]` 那处资料到底支不支持这句话（数字核对 + 模型裁判） |
+| `web_app.py` | 网页版后端（Flask）：`/` 发页面、`/api/chat` 调助手返回回答 + 轨迹 + 引用 |
+| `web_ui.html` | 网页版前端：聊天气泡、调用轨迹折叠面板、引用资料卡片 |
 
 RAG 运行顺序：
 
@@ -60,6 +62,7 @@ python langgraph_rag.py
 python campus_agent.py      # 交互式校园助手
 python eval_agent.py        # 助手评测（--quick 抽样，约 40 秒）
 python cite_audit.py        # 引用内容核查（--quick 抽样，约 25 秒）
+python web_app.py           # 网页版：浏览器打开 http://127.0.0.1:8000
 ```
 
 > embedding 模型为 `BAAI/bge-small-zh-v1.5`（约 96MB），脚本已配置 hf-mirror 镜像，本机有缓存后不再联网。
@@ -104,6 +107,17 @@ python cite_audit.py        # 引用内容核查（--quick 抽样，约 25 秒�
 
 结果：37 题共 **67 处引用**，编号是工具发过的 67/67 = 100%，数字核对 52/53 = 98%，内容支持 66/67 = 99%（PARTIAL 1）。那条 PARTIAL 是模型把国家助学金和学业奖学金两段捏在一句里、只标了前一个资料的号；为此在 `SYSTEM_PROMPT` 补了一条“引用要贴着结论，一句话只讲一件事，不要把几份资料并成一句只标一个号”。（模型的回答每次措辞略有不同，数字会有小幅波动，`--quick` 25 秒、全量约 1 分钟。）
 
+## 网页版（本地）
+
+```bash
+python web_app.py    # 终端显示“已启动”，浏览器打开 http://127.0.0.1:8000
+```
+
+- 浏览器只跟本机 `127.0.0.1:8000` 通信；`web_app.py` 在后端拿 `.env` 里的 key 调模型，key 不会出现在网页里。
+- 每次回答下面可以展开**调用轨迹**（调了哪个工具、返回多少字）和**引用资料**（`[n]` 对应的手册原文，点回答里的 `[n]` 可跳到对应卡片）。
+- 服务是阻塞式一问一答：助手回答完才显示整条消息（没有做逐字流式）；引用登记表是全局的，所以后端加锁把请求串行。
+- 目前只监听本机 `127.0.0.1`，别人访问不到；要分享链接需要另做后端部署。
+
 ## 进度
 
 - [x] Day 0：环境和 API key
@@ -119,3 +133,4 @@ python cite_audit.py        # 引用内容核查（--quick 抽样，约 25 秒�
 - [x] Day 12：综合项目校园问答助手 `campus_agent.py`
 - [x] Day 13：引用去重 + 评测集扩展 `agent_eval_extra.json` + `eval_agent.py`（54 题全部通过）
 - [x] Day 14：引用内容核查 `cite_audit.py`（67 处引用支持率 99%）
+- [x] Day 15：本地网页版 `web_app.py` + `web_ui.html`（Flask 后端 + 聊天页面）
