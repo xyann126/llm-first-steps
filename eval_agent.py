@@ -39,7 +39,7 @@ def run_question(question: str):
             called.extend(tc["name"] for tc in m.tool_calls)
 
     answer = str(messages[-1].content or "")
-    issued = set(ca.cited.values())
+    issued = set(ca.issued_chunks())
     return called, answer, issued
 
 

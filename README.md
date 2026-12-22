@@ -47,6 +47,7 @@ python check_env.py
 | `campus_agent.py` | 综合项目：校园问答助手（agent 自己决定查手册 / 调工具） |
 | `agent_eval_extra.json` | 助手的 12 道扩展评测题（天气 / 时间 / 算术 / 闲聊 / 混合） |
 | `eval_agent.py` | 助手自动评测（54 题，含 `--quick` 抽样） |
+| `cite_audit.py` | 引用内容核查：`[n]` 那处资料到底支不支持这句话（数字核对 + 模型裁判） |
 
 RAG 运行顺序：
 
@@ -58,6 +59,7 @@ python langchain_rag.py
 python langgraph_rag.py
 python campus_agent.py      # 交互式校园助手
 python eval_agent.py        # 助手评测（--quick 抽样，约 40 秒）
+python cite_audit.py        # 引用内容核查（--quick 抽样，约 25 秒）
 ```
 
 > embedding 模型为 `BAAI/bge-small-zh-v1.5`（约 96MB），脚本已配置 hf-mirror 镜像，本机有缓存后不再联网。
@@ -92,6 +94,16 @@ python eval_agent.py        # 助手评测（--quick 抽样，约 40 秒）
 
 引用去重：多次调 `handbook_search` 时，同一块资料共用一个编号（全局登记表 `cited`，每题 `reset_citations()` 清空），避免两次检索各自从 `[1]` 编号导致引用撞号。
 
+## 引用内容核查（`cite_audit.py`）
+
+`eval_agent.py` 只查了“`[n]` 是工具发过的编号”，编号合法不等于引对了。`cite_audit.py` 在 37 道会带引用的题上进一步核对“这句结论是否真被 `[n]` 那段资料支持”：
+
+- **切引句**：一个 `[n]` 负责它前面、上一个 `[n]` 之后的文字；`[1][2]` 连着标或整句只有一个引用时退回整句；列表项、领起句（“材料如下”）会带上上下文
+- **数字核对**（规则）：引句里的阿拉伯数字要能在被引资料里找到，如 `800`、`22:00`、`1.2`
+- **内容核对**（模型裁判）：把（引句, 资料原文）交给模型判 `SUPPORTED / PARTIAL / UNSUPPORTED`
+
+结果：37 题共 **67 处引用**，编号是工具发过的 67/67 = 100%，数字核对 52/53 = 98%，内容支持 66/67 = 99%（PARTIAL 1）。那条 PARTIAL 是模型把国家助学金和学业奖学金两段捏在一句里、只标了前一个资料的号；为此在 `SYSTEM_PROMPT` 补了一条“引用要贴着结论，一句话只讲一件事，不要把几份资料并成一句只标一个号”。（模型的回答每次措辞略有不同，数字会有小幅波动，`--quick` 25 秒、全量约 1 分钟。）
+
 ## 进度
 
 - [x] Day 0：环境和 API key
@@ -106,3 +118,4 @@ python eval_agent.py        # 助手评测（--quick 抽样，约 40 秒）
 - [x] Day 11：LangGraph 分支循环 RAG `langgraph_rag.py`
 - [x] Day 12：综合项目校园问答助手 `campus_agent.py`
 - [x] Day 13：引用去重 + 评测集扩展 `agent_eval_extra.json` + `eval_agent.py`（54 题全部通过）
+- [x] Day 14：引用内容核查 `cite_audit.py`（67 处引用支持率 99%）
