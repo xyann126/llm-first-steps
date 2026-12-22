@@ -4,3 +4,7 @@ torch
 sentence-transformers
 langchain
 langchain-openai
+langchain-text-splitters
+langchain-huggingface
+langgraph
+grandalf
