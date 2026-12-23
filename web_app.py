@@ -1,20 +1,26 @@
-"""Day 16 · RAG 部署第一步：把“个人电脑上的 Demo”改成“能交付的服务”
+"""Day 17 · RAG 部署（二）并发保护与限流：很多人同时用会怎样？
 
-Day 15 的 web_app.py 只能在自己电脑上打开。按“部署”的要求，缺四样东西：
-  1. 配置外置 —— HOST / PORT 从环境变量读，换机器、换端口不用改代码
-  2. 健康检查 —— GET /health，部署平台 / 运维靠它判断服务是不是活着
-  3. 统一接口 —— 成功统一 {ok: true, data: ...}，失败统一 {ok: false, error: ...}
-  4. 可观测   —— 每个请求一行日志（request_id、问题、耗时、调了哪些工具、引用数），
-                 并把耗时回传给页面（latency_ms）
+Day 16 的服务还缺一层保护：
+  - /api/chat 里的助手是串行的（全局引用登记表），多出来的请求只能排队；
+    队伍无限长 → 线程被占满、所有人一起变慢
+  - 不加限制 → 谁都能刷接口（或者压测脚本跑飞），CPU 和 API 账单一起起飞
 
-接口一览：
-  GET  /              聊天页面
-  GET  /health        健康检查：知识块数量、模型名
-  POST /api/search    {"question": "...", "k": 3} 只检索不生成（调 RAG 用）
-  POST /api/chat      {"question": "..."} 调校园助手，返回回答 + 轨迹 + 引用 + 耗时
+所以这一层做三件事：
+  1. 排队上限：1 个在跑 + 最多 MAX_WAITING_CHAT 个在等，再多直接 503（busy）
+  2. 排队超时：等超过 CHAT_QUEUE_TIMEOUT 秒还没轮到，也回 503（timeout），不让请求无限等
+  3. 限流：每个 IP 每分钟最多 RATE_LIMIT_PER_MIN 次（/api/chat 和 /api/search 分开算），
+     超了回 429 + Retry-After，告诉对方多久后再试
 
-运行：.venv/bin/python web_app.py
-换端口：PORT=9000 .venv/bin/python web_app.py
+配置（环境变量，不写死在代码里）：
+  RATE_LIMIT_PER_MIN   每分钟每 IP 请求上限（默认 60；设为 0 关闭限流）
+  MAX_WAITING_CHAT     /api/chat 最多允许几个请求排队（默认 2）
+  CHAT_QUEUE_TIMEOUT   排队最多等几秒（默认 15）
+
+接口和 Day 16 相同，另加：
+  GET  /health
+  POST /api/search
+  POST /api/chat
+压测：.venv/bin/python bench.py --help
 """
 
 import logging
@@ -24,6 +30,7 @@ import threading
 import time
 import traceback
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -39,15 +46,19 @@ UI_PATH = BASE_DIR / "web_ui.html"
 LOG_DIR = BASE_DIR / "logs"
 CITE_RE = re.compile(r"\[(\d+)\]")
 
-# 部署配置全部走环境变量：代码里不写死，换环境只改环境
+# ---------- 配置：部署环境不同，只改环境变量 ----------
 HOST = os.getenv("HOST", "127.0.0.1")
 PORT = int(os.getenv("PORT", "8000"))
 MAX_QUESTION_CHARS = int(os.getenv("MAX_QUESTION_CHARS", "500"))
 DEFAULT_TOP_K = 3
 MAX_TOP_K = 5
+RATE_LIMIT_PER_MIN = int(os.getenv("RATE_LIMIT_PER_MIN", "60"))   # 0 = 关闭限流
+MAX_WAITING_CHAT = int(os.getenv("MAX_WAITING_CHAT", "2"))
+CHAT_QUEUE_TIMEOUT = float(os.getenv("CHAT_QUEUE_TIMEOUT", "15"))
 
-# 日志：同时写到终端和 logs/app.log（部署后出问题就靠它查）
-LOG_DIR.mkdir(exist_ok=True)
+# 日志：同时写到终端和 logs/app.log
+if not LOG_DIR.exists():
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(message)s",
@@ -60,23 +71,24 @@ log = logging.getLogger("campus-agent")
 
 app = Flask(__name__)
 
-# 助手的引用登记表是全局的（每题清空），两个请求同时进来会互相清号。
-# 本地单人用，一把锁把“提问 + 取引用”整套串起来，简单可靠。
-_agent_lock = threading.Lock()
 
+# ---------- 统一返回 ----------
 
 def ok(data) -> tuple:
-    """统一的成功返回。"""
     return jsonify({"ok": True, "data": data}), 200
 
 
 def fail(message: str, status: int, code: str = "bad_request") -> tuple:
-    """统一的失败返回：HTTP 状态码 + 机器能识别的 code + 给人看的 message。"""
     return jsonify({"ok": False, "error": message, "code": code}), status
 
 
+def rate_limited(retry_after: int) -> tuple:
+    resp, status = fail(f"请求太频繁，请 {retry_after} 秒后再试", 429, code="rate_limited")
+    resp.headers["Retry-After"] = str(retry_after)  # 告诉客户端多久后可以重试
+    return resp, status
+
+
 def read_question(data: dict) -> tuple[str, str | None]:
-    """取出并校验问题。返回 (问题, 错误信息)。"""
     question = str(data.get("question", "")).strip()
     if not question:
         return "", "问题是空的"
@@ -85,17 +97,77 @@ def read_question(data: dict) -> tuple[str, str | None]:
     return question, None
 
 
+# ---------- 限流：固定窗口，按 (IP, 接口) 计数 ----------
+_rate_lock = threading.Lock()
+_rate_buckets: dict[tuple[str, str], list] = {}  # (ip, 接口) -> [所在分钟, 已用次数]
+
+
+def check_rate_limit(endpoint: str) -> tuple[bool, int, int]:
+    """放行返回 (True, 剩余次数, 0)；超限返回 (False, 0, 建议重试秒数)。"""
+    if RATE_LIMIT_PER_MIN <= 0:
+        return True, -1, 0
+    now = time.time()
+    bucket = int(now // 60)
+    key = (request.remote_addr or "unknown", endpoint)
+    with _rate_lock:
+        window, used = _rate_buckets.get(key, (bucket, 0))
+        if window != bucket:  # 进入新的一分钟，重新计数
+            window, used = bucket, 0
+        if used >= RATE_LIMIT_PER_MIN:
+            _rate_buckets[key] = [window, used]
+            return False, 0, max(1, int(60 - now % 60))
+        used += 1
+        _rate_buckets[key] = [window, used]
+        if len(_rate_buckets) > 1000:  # 防止字典无限增长：清掉上一分钟的键
+            for k in [k for k, v in _rate_buckets.items() if v[0] != bucket]:
+                _rate_buckets.pop(k, None)
+        return True, RATE_LIMIT_PER_MIN - used, 0
+
+
+# ---------- 排队：/api/chat 串行执行 + 排队上限 ----------
+_agent_lock = threading.Lock()  # 助手全局引用表要求一次只跑一道题
+_waiting_chats = 0
+_waiting_lock = threading.Lock()
+
+
+class ChatBusy(Exception):
+    """排队没排上：reason = 'busy'（队伍满）或 'timeout'（等太久）。"""
+
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
+
+@contextmanager
+def chat_slot():
+    """拿一个 /api/chat 的执行名额。拿不到抛 ChatBusy；退出时自动释放。"""
+    global _waiting_chats
+    with _waiting_lock:
+        if _waiting_chats >= MAX_WAITING_CHAT:
+            raise ChatBusy("busy")
+        _waiting_chats += 1
+    acquired = _agent_lock.acquire(timeout=CHAT_QUEUE_TIMEOUT)
+    with _waiting_lock:
+        _waiting_chats -= 1
+    if not acquired:
+        raise ChatBusy("timeout")
+    try:
+        yield
+    finally:
+        _agent_lock.release()
+
+
+# ---------- 助手调用 ----------
+
 def run_agent(question: str) -> dict:
-    """跑一道题，把页面上要显示的三样东西整理成 JSON：回答、调用轨迹、引用资料。"""
-    with _agent_lock:
-        ca.reset_citations()
-        result = ca.agent.invoke({"messages": [{"role": "user", "content": question}]})
-        chunks = ca.issued_chunks()
+    """跑一道题（调用方必须已通过 chat_slot() 拿到名额）。"""
+    ca.reset_citations()
+    result = ca.agent.invoke({"messages": [{"role": "user", "content": question}]})
+    chunks = ca.issued_chunks()
 
     messages = result["messages"]
     answer = str(messages[-1].content or "")
 
-    # 轨迹：模型每次决定调工具记一条 call，工具返回记一条 result
     trace: list[dict] = []
     for m in messages:
         kind = type(m).__name__
@@ -111,10 +183,8 @@ def run_agent(question: str) -> dict:
                 "preview": text[:240].replace("\n", " "),
             })
 
-    # 回答里真正引用到的编号 → 对应资料原文（按编号排好）
     nums = sorted({int(n) for n in CITE_RE.findall(answer)})
     citations = [{"num": n, "text": chunks[n]} for n in nums if n in chunks]
-
     return {"answer": answer, "trace": trace, "citations": citations}
 
 
@@ -127,21 +197,31 @@ def index():
 
 @app.get("/health")
 def health():
-    """健康检查：部署平台每隔几秒调一次，不是 200 就会重启 / 报警。"""
+    """健康检查：部署平台每隔几秒调一次，不是 200 就重启 / 报警。"""
     return ok({
         "status": "ok",
         "chunks": len(ca.chunks),
         "embedding_model": MODEL_NAME,
         "llm_model": ca.model_name,
         "top_k": ca.TOP_K,
+        "limits": {
+            "rate_limit_per_min": RATE_LIMIT_PER_MIN,
+            "max_waiting_chat": MAX_WAITING_CHAT,
+            "chat_queue_timeout_s": CHAT_QUEUE_TIMEOUT,
+        },
     })
 
 
 @app.post("/api/search")
 def api_search():
-    """只做检索、不调大模型：方便调 RAG 的召回效果，也便宜（不花 token）。"""
+    """只检索、不调大模型：调 RAG 召回用，不花 token。"""
     rid = uuid.uuid4().hex[:8]
     t0 = time.perf_counter()
+    allowed, _remaining, retry = check_rate_limit("search")
+    if not allowed:
+        log.warning("rid=%s search rate_limited retry_after=%ds", rid, retry)
+        return rate_limited(retry)
+
     data = request.get_json(silent=True) or {}
     question, error = read_question(data)
     if error:
@@ -168,22 +248,34 @@ def api_search():
 def api_chat():
     rid = uuid.uuid4().hex[:8]
     t0 = time.perf_counter()
+    allowed, _remaining, retry = check_rate_limit("chat")
+    if not allowed:
+        log.warning("rid=%s chat rate_limited retry_after=%ds", rid, retry)
+        return rate_limited(retry)
+
     data = request.get_json(silent=True) or {}
     question, error = read_question(data)
     if error:
         return fail(error, 400)
 
     try:
-        result = run_agent(question)
+        with chat_slot():
+            t_run = time.perf_counter()  # 拿到名额、真正开始跑的时刻（t_run - t0 = 排队等的时间）
+            result = run_agent(question)
+    except ChatBusy as e:
+        message = "现在排队的请求太多，请稍后再试" if e.reason == "busy" else "排队等太久了，请稍后再试"
+        log.warning("rid=%s chat rejected reason=%s q=%r", rid, e.reason, question[:40])
+        return fail(message, 503, code=e.reason)
     except Exception as e:  # 模型 / 网络出错时把原因回给页面，而不是白屏
         traceback.print_exc()
         log.error("rid=%s chat error: %s", rid, e)
         return fail(f"助手出错了：{e}", 500, code="internal_error")
 
-    result["latency_ms"] = round((time.perf_counter() - t0) * 1000, 1)
+    result["queued_ms"] = round((t_run - t0) * 1000, 1)        # 排队等了多久
+    result["latency_ms"] = round((time.perf_counter() - t_run) * 1000, 1)  # 助手真正跑了多久（不含排队）
     tools = [t["name"] for t in result["trace"] if t["type"] == "call"]
-    log.info("rid=%s chat q=%r latency=%.0fms tools=%s citations=%d",
-             rid, question[:40], result["latency_ms"], tools, len(result["citations"]))
+    log.info("rid=%s chat q=%r queued=%.0fms latency=%.0fms tools=%s citations=%d",
+             rid, question[:40], result["queued_ms"], result["latency_ms"], tools, len(result["citations"]))
     return ok(result)
 
 
@@ -200,4 +292,5 @@ def method_not_allowed(_e):
 if __name__ == "__main__":
     print(f"校园问答助手服务已启动：http://{HOST}:{PORT}  （Ctrl+C 停止）")
     print(f"健康检查：http://{HOST}:{PORT}/health  |  日志：{LOG_DIR / 'app.log'}")
+    print(f"限流：{RATE_LIMIT_PER_MIN} 次/分钟/IP  |  /api/chat 排队上限：{MAX_WAITING_CHAT} 个，最多等 {CHAT_QUEUE_TIMEOUT:g} 秒")
     app.run(host=HOST, port=PORT, debug=False, threaded=True)

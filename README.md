@@ -50,6 +50,7 @@ python check_env.py
 | `cite_audit.py` | 引用内容核查：`[n]` 那处资料到底支不支持这句话（数字核对 + 模型裁判） |
 | `web_app.py` | 网页版后端（Flask）：`/` 发页面、`/api/chat` 调助手返回回答 + 轨迹 + 引用 |
 | `web_ui.html` | 网页版前端：聊天气泡、调用轨迹折叠面板、引用资料卡片 |
+| `bench.py` | 压测脚本：并发压 `/api/chat` 或 `/api/search`，统计成功率、P50/P95、吞吐与排队耗时 |
 
 RAG 运行顺序：
 
@@ -132,6 +133,38 @@ python web_app.py    # 终端显示“已启动”，浏览器打开 http://127.
 - 配置走环境变量：`HOST`（默认 `127.0.0.1`）、`PORT`（默认 `8000`）、`MAX_QUESTION_CHARS`（默认 500）；例如 `PORT=9000 python web_app.py`
 - 每个请求写一行日志到 `logs/app.log`：`rid`、问题、耗时(ms)、调用的工具、引用数；页面回复下方显示“耗时 x.xx s”
 
+### 并发保护与限流（Day 17）
+
+`/api/chat` 的助手是串行的（全局引用登记表），所以做了排队上限和超时；两个接口都按 IP 限流。
+
+| 环境变量 | 默认 | 作用 |
+|---|---|---|
+| `RATE_LIMIT_PER_MIN` | 60 | 每个 IP 每分钟最多请求数（`/api/chat`、`/api/search` 分别计数；0 = 关闭） |
+| `MAX_WAITING_CHAT` | 2 | `/api/chat` 最多几个请求在排队（1 个在跑 + 2 个等） |
+| `CHAT_QUEUE_TIMEOUT` | 15 | 排队最多等多少秒 |
+
+返回码：`429 rate_limited`（限流，带 `Retry-After` 头）｜`503 busy`（排队已满）｜`503 timeout`（排队超时）｜`400 bad_request`｜`500 internal_error`。
+`/api/chat` 的返回里新增 `queued_ms`（排队等了多久）和 `latency_ms`（助手真正跑了多久，不含排队）。
+
+压测：
+
+```bash
+python bench.py                                              # /api/chat：并发 3、共 6 次
+python bench.py --mode search --concurrency 8 --total 16     # 检索接口
+python bench.py --mode chat --concurrency 5 --total 5        # 5 个并发同时打，能看到 503 busy
+```
+
+实测（M1 / 8G，`RATE_LIMIT_PER_MIN=60`）：
+
+| 场景 | 成功 | 总耗时 | 吞吐 | 客户端 P95 | 服务内部 P95 | 平均排队 |
+|---|---|---|---|---|---|---|
+| `/api/chat` 串行 6 题 | 6/6 | 7.49 s | 0.80 次/秒 | 1549 ms | 1546 ms | 0 ms |
+| `/api/chat` 并发 3，同 6 题 | 6/6 | 7.48 s | 0.80 次/秒 | 4654 ms | 1636 ms | 1676 ms |
+| `/api/chat` 并发 5 | 3/5（2 个 503 busy） | 3.55 s | — | — | 1483 ms | 1155 ms |
+| `/api/search` 并发 8，16 次 | 16/16 | 0.07 s | 216 次/秒 | 43 ms | 38 ms | 0 ms |
+
+结论：助手串行时，加并发不会提高吞吐（0.80 次/秒不变），只会把时间花在排队上；所以并发上限 + 限流是保护，而不是加速。
+
 ## 进度
 
 - [x] Day 0：环境和 API key
@@ -149,3 +182,4 @@ python web_app.py    # 终端显示“已启动”，浏览器打开 http://127.
 - [x] Day 14：引用内容核查 `cite_audit.py`（67 处引用支持率 99%）
 - [x] Day 15：本地网页版 `web_app.py` + `web_ui.html`（Flask 后端 + 聊天页面）
 - [x] Day 16：RAG 部署（一）服务化：配置外置、`/health`、`/api/search`、统一返回格式、请求日志与耗时
+- [x] Day 17：RAG 部署（二）并发与限流：排队上限/超时（503）、IP 限流（429）、压测脚本 `bench.py`（P50/P95/吞吐）
