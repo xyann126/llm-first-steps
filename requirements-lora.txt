@@ -1,0 +1,4 @@
+# LoRA 微调额外依赖（Web 服务镜像不需要装这些）
+# 安装：.venv/bin/pip install -i https://pypi.tuna.tsinghua.edu.cn/simple -r requirements-lora.txt
+peft>=0.14
+accelerate>=1.0

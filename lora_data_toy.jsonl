@@ -1,0 +1,45 @@
+{"instruction": "缓考需要提前几天申请？", "output": "{\"intent\": \"教务\"}"}
+{"instruction": "选课什么时候开始？", "output": "{\"intent\": \"教务\"}"}
+{"instruction": "退课截止到什么时候？", "output": "{\"intent\": \"教务\"}"}
+{"instruction": "研究生课程成绩多少分算合格？", "output": "{\"intent\": \"教务\"}"}
+{"instruction": "绩点是怎么算的？", "output": "{\"intent\": \"教务\"}"}
+{"instruction": "重修需要交钱吗？", "output": "{\"intent\": \"教务\"}"}
+{"instruction": "补考一般安排在什么时候？", "output": "{\"intent\": \"教务\"}"}
+{"instruction": "转导师需要满足什么条件？", "output": "{\"intent\": \"教务\"}"}
+{"instruction": "可以申请免修英语课吗？", "output": "{\"intent\": \"教务\"}"}
+{"instruction": "教学评价什么时候填？", "output": "{\"intent\": \"教务\"}"}
+{"instruction": "跨专业选的课算不算学分？", "output": "{\"intent\": \"教务\"}"}
+{"instruction": "成绩单去哪里打印？", "output": "{\"intent\": \"教务\"}"}
+{"instruction": "毕业论文什么时候开始选题？", "output": "{\"intent\": \"教务\"}"}
+{"instruction": "在读证明怎么开？", "output": "{\"intent\": \"教务\"}"}
+{"instruction": "一学期最多能选多少学分的课？", "output": "{\"intent\": \"教务\"}"}
+{"instruction": "宿舍的空调坏了找谁修？", "output": "{\"intent\": \"生活\"}"}
+{"instruction": "校车几点从东门发车？", "output": "{\"intent\": \"生活\"}"}
+{"instruction": "校医院周末开门吗？", "output": "{\"intent\": \"生活\"}"}
+{"instruction": "快递中心几点关门？", "output": "{\"intent\": \"生活\"}"}
+{"instruction": "浴室几点开放？", "output": "{\"intent\": \"生活\"}"}
+{"instruction": "校园卡丢了怎么挂失？", "output": "{\"intent\": \"生活\"}"}
+{"instruction": "食堂可以用微信支付吗？", "output": "{\"intent\": \"生活\"}"}
+{"instruction": "宿舍电器功率限制是多少？", "output": "{\"intent\": \"生活\"}"}
+{"instruction": "洗衣房在哪里？", "output": "{\"intent\": \"生活\"}"}
+{"instruction": "校园卡怎么充值？", "output": "{\"intent\": \"生活\"}"}
+{"instruction": "宿舍门禁几点熄灯？", "output": "{\"intent\": \"生活\"}"}
+{"instruction": "访客进校需要登记吗？", "output": "{\"intent\": \"生活\"}"}
+{"instruction": "宿舍可以自己装路由器吗？", "output": "{\"intent\": \"生活\"}"}
+{"instruction": "坐校车需要刷卡吗？", "output": "{\"intent\": \"生活\"}"}
+{"instruction": "丢了东西去哪里找？", "output": "{\"intent\": \"生活\"}"}
+{"instruction": "帮我算一下 23 乘 47 等于几", "output": "{\"intent\": \"其他\"}"}
+{"instruction": "下周北京会下雨吗？", "output": "{\"intent\": \"其他\"}"}
+{"instruction": "帮我写一首关于秋天的诗", "output": "{\"intent\": \"其他\"}"}
+{"instruction": "推荐几部好看的科幻电影", "output": "{\"intent\": \"其他\"}"}
+{"instruction": "今天有什么新闻？", "output": "{\"intent\": \"其他\"}"}
+{"instruction": "你好，你是谁？", "output": "{\"intent\": \"其他\"}"}
+{"instruction": "英语单词 apple 是什么意思？", "output": "{\"intent\": \"其他\"}"}
+{"instruction": "怎么学好 Python？", "output": "{\"intent\": \"其他\"}"}
+{"instruction": "讲个笑话吧", "output": "{\"intent\": \"其他\"}"}
+{"instruction": "明天是星期几？", "output": "{\"intent\": \"其他\"}"}
+{"instruction": "帮我把这句话翻译成英文", "output": "{\"intent\": \"其他\"}"}
+{"instruction": "有什么好的减肥方法？", "output": "{\"intent\": \"其他\"}"}
+{"instruction": "人工智能会取代人类吗？", "output": "{\"intent\": \"其他\"}"}
+{"instruction": "推荐一本机器学习的入门书", "output": "{\"intent\": \"其他\"}"}
+{"instruction": "1 加 1 等于几？", "output": "{\"intent\": \"其他\"}"}

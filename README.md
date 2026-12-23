@@ -225,6 +225,25 @@ ssh -o StrictHostKeyChecking=no -R 80:localhost:8000 nokey@localhost.run
 - 注意：链接谁拿到都能调 `/api/chat` 花 token；后端已有限流（60 次/分钟/IP）和排队保护，别长时贴到公开群
 - 备选 `cloudflared tunnel --url http://127.0.0.1:8000`（Cloudflare）：本机试时申请地址返回 `429`，所以换成了 localhost.run
 
+### LoRA 微调（路线二 · L1、L2 已跑通）
+
+路线顺序：RAG 工程深化（Day 16~19）→ **LoRA 微调** → RAG 与微调结合。本机 M1 / 8GB，跑 `Qwen2.5-0.5B-Instruct`（494M 参数，fp16 约 1.0 GB）。
+
+| 步骤 | 做什么 | 实测结果 |
+|---|---|---|
+| L1 环境 + 基线 | 装 `peft`/`accelerate`，下 `Qwen2.5-0.5B-Instruct`（hf-mirror，1.00 GB） | 加载 4.2 s，MPS 占 1.01 GB，生成 ~35 tok/s；问「图书馆几点关门」答"无法提供" |
+| L2 玩具数据 | `lora_data_toy.jsonl` 45 条「意图分类」数据（教务/生活/其他，只输出 JSON）；`lora_train.py` r=8、alpha=16、挂 `q/k/v/o` 四个投影，6 epoch | 可训练 **1,081,344** / 总 495,114,112 = **0.22%**；loss 0.1634 → 0.0003；每 epoch 16 s，共 1 分 45 秒；适配器 `adapter_model.safetensors` **4.35 MB** |
+| 训前 vs 训后（6 道训练集外的题） | `lora_infer.py` 不带适配器 / `--adapter lora_adapter` | 原模型全猜「生活」→ **1/6**；挂 LoRA 后 → **6/6**（转专业=教务、宿舍=生活、推荐歌=其他、缓考=教务、校车=生活、天气=其他） |
+
+```bash
+# 运行（先装依赖：peft accelerate）
+.venv/bin/python lora_train.py                          # 训练，约 2 分钟
+.venv/bin/python lora_infer.py                          # 训前基线
+.venv/bin/python lora_infer.py --adapter lora_adapter   # 训后对比
+```
+
+下一步：L3 换校园问答正式数据（拒答/路由判断），L4 评测对比，L5 合并适配器 + 写简历。
+
 ## 进度
 
 - [x] Day 0：环境和 API key
@@ -246,3 +265,8 @@ ssh -o StrictHostKeyChecking=no -R 80:localhost:8000 nokey@localhost.run
 - [x] Day 18：RAG 部署（三）容器化：`Dockerfile` + `.dockerignore` + `docker-compose.yml`，镜像 2.23 GB，容器内 `/health` `/api/search` `/api/chat` 验证通过
 - [x] 知识库与评测扩容：知识库 14 篇 / 83 块；评测集 135 题 + 助手 150 题全部通过；`get_weather` 接 Open-Meteo 实时天气（失败回退示例数据）
 - [ ] Day 19：公网部署 —— 临时公网演示已完成（localhost.run SSH 反向隧道，https 实测可用）；正式部署（云服务器 + 域名/HTTPS）待做
+- [x] LoRA L1：环境（`peft 0.22` / `accelerate 1.16`）+ 下载 Qwen2.5-0.5B-Instruct + MPS 基线（加载 4.2s、1.01GB、35 tok/s）
+- [x] LoRA L2：45 条玩具数据跑通 LoRA（r=8，可训 0.22%，loss 0.163→0.0003，适配器 4.35MB，6 道留出题 1/6 → 6/6）
+- [ ] LoRA L3：校园问答正式数据（拒答/路由判断）
+- [ ] LoRA L4：评测对比（训前/训后、r=8 vs 16）
+- [ ] LoRA L5：合并适配器 + 推理一致性验证 + 文档/简历

@@ -6,3 +6,4 @@ __pycache__/
 rag_index.json
 rag_index.npz
 logs/
+lora_adapter/
