@@ -140,6 +140,7 @@
   }
   .cite-card.flash { border-color: var(--cite); background: var(--cite-bg); }
   .cite-card b { color: var(--cite); margin-right: 4px; }
+  .meta { margin-top: 8px; font-size: 11.5px; color: var(--muted); }
 
   .dots { display: inline-flex; gap: 4px; padding: 4px 2px; }
   .dots span {
@@ -279,10 +280,12 @@
 
   function fillBot(row, data) {
     row.classList.remove('err');
+    const cost = data.latency_ms ? `<div class="meta">耗时 ${(data.latency_ms / 1000).toFixed(2)} s</div>` : '';
     row.querySelector('.bubble').innerHTML =
       `<div class="answer">${formatAnswer(data.answer || '')}</div>` +
       (data.trace && data.trace.length ? renderTrace(data.trace) : '') +
-      (data.citations && data.citations.length ? renderCitations(data.citations) : '');
+      (data.citations && data.citations.length ? renderCitations(data.citations) : '') +
+      cost;
     row.querySelectorAll('.cite').forEach(el => {
       el.addEventListener('click', () => {
         const card = row.querySelector('#cite-' + el.dataset.n);
@@ -330,9 +333,9 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ question: q }),
       });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) throw new Error(data.error || `请求失败（${resp.status}）`);
-      fillBot(row, data);
+      const body = await resp.json().catch(() => ({}));
+      if (!resp.ok || !body.ok) throw new Error(body.error || `请求失败（${resp.status}）`);
+      fillBot(row, body.data);
     } catch (e) {
       failBot(row, e.message || '网络出错了，确认服务还在运行');
     } finally {

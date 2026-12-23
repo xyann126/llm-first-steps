@@ -118,6 +118,20 @@ python web_app.py    # 终端显示“已启动”，浏览器打开 http://127.
 - 服务是阻塞式一问一答：助手回答完才显示整条消息（没有做逐字流式）；引用登记表是全局的，所以后端加锁把请求串行。
 - 目前只监听本机 `127.0.0.1`，别人访问不到；要分享链接需要另做后端部署。
 
+### 接口（Day 16 服务化改造）
+
+返回值统一为 `{"ok": true, "data": ...}` 或 `{"ok": false, "error": "...", "code": "..."}`。
+
+| 接口 | 作用 |
+|---|---|
+| `GET /` | 聊天页面 |
+| `GET /health` | 健康检查：知识块数、embedding / LLM 模型名、top_k |
+| `POST /api/search` | `{"question": "...", "k": 3}` 只检索不生成，返回相似度、小节、原文（不花 token，调 RAG 用） |
+| `POST /api/chat` | `{"question": "..."}` 调校园助手，返回回答、调用轨迹、引用资料、`latency_ms` |
+
+- 配置走环境变量：`HOST`（默认 `127.0.0.1`）、`PORT`（默认 `8000`）、`MAX_QUESTION_CHARS`（默认 500）；例如 `PORT=9000 python web_app.py`
+- 每个请求写一行日志到 `logs/app.log`：`rid`、问题、耗时(ms)、调用的工具、引用数；页面回复下方显示“耗时 x.xx s”
+
 ## 进度
 
 - [x] Day 0：环境和 API key
@@ -134,3 +148,4 @@ python web_app.py    # 终端显示“已启动”，浏览器打开 http://127.
 - [x] Day 13：引用去重 + 评测集扩展 `agent_eval_extra.json` + `eval_agent.py`（54 题全部通过）
 - [x] Day 14：引用内容核查 `cite_audit.py`（67 处引用支持率 99%）
 - [x] Day 15：本地网页版 `web_app.py` + `web_ui.html`（Flask 后端 + 聊天页面）
+- [x] Day 16：RAG 部署（一）服务化：配置外置、`/health`、`/api/search`、统一返回格式、请求日志与耗时
