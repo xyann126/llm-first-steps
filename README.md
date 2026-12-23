@@ -209,6 +209,22 @@ docker stop campus-agent && docker rm campus-agent   # 停掉并删除容器
 | `/api/search` | `200`，298 ms |
 | `/api/chat`「国家奖学金多少钱？」 | `200`，0.91 s，调 `handbook_search`，引用 1 条 |
 
+### 临时公网演示（Day 19 · 第一步，localhost.run）
+
+没有云服务器时，先用 SSH 反向隧道让别人也能打开：链接是公网 https，后端还是你本机的容器。
+
+```bash
+# Mac 终端执行（保持这个窗口开着；Ctrl+C 停止）
+ssh -o StrictHostKeyChecking=no -R 80:localhost:8000 nokey@localhost.run
+# 输出里会有一行：xxxxx.app.lhr.life tunneled with tls termination, https://xxxxx.app.lhr.life
+```
+
+- 原理：你的 Mac 主动连到 localhost.run，公网请求从对方服务器经这条 SSH 连接转回本机 8000 —— 不需要公网 IP，也不用买服务器
+- 实测（容器在跑时）：公网 `/health` 200（`chunks: 83`）、首页 200、`/api/chat`「图书馆几点关门？」200，往返 4.8 s（服务内部 2.1 s，隧道往返加约 2.7 s）
+- 限制：Mac 睡眠/断网/关终端就断；免费版每次重连地址会变；只适合演示，不算正式上线
+- 注意：链接谁拿到都能调 `/api/chat` 花 token；后端已有限流（60 次/分钟/IP）和排队保护，别长时贴到公开群
+- 备选 `cloudflared tunnel --url http://127.0.0.1:8000`（Cloudflare）：本机试时申请地址返回 `429`，所以换成了 localhost.run
+
 ## 进度
 
 - [x] Day 0：环境和 API key
@@ -229,3 +245,4 @@ docker stop campus-agent && docker rm campus-agent   # 停掉并删除容器
 - [x] Day 17：RAG 部署（二）并发与限流：排队上限/超时（503）、IP 限流（429）、压测脚本 `bench.py`（P50/P95/吞吐）
 - [x] Day 18：RAG 部署（三）容器化：`Dockerfile` + `.dockerignore` + `docker-compose.yml`，镜像 2.23 GB，容器内 `/health` `/api/search` `/api/chat` 验证通过
 - [x] 知识库与评测扩容：知识库 14 篇 / 83 块；评测集 135 题 + 助手 150 题全部通过；`get_weather` 接 Open-Meteo 实时天气（失败回退示例数据）
+- [ ] Day 19：公网部署 —— 临时公网演示已完成（localhost.run SSH 反向隧道，https 实测可用）；正式部署（云服务器 + 域名/HTTPS）待做
