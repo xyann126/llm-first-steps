@@ -1,0 +1,12 @@
+services:
+  campus-agent:
+    build: .
+    image: campus-agent:day18
+    container_name: campus-agent
+    ports:
+      - "8000:8000"          # 宿主机 8000 → 容器 8000
+    env_file:
+      - .env                  # key 运行时才传进去，不进镜像
+    environment:
+      HOST: 0.0.0.0
+    restart: unless-stopped   # 崩了自动重启（除非是你手动 docker stop 的）

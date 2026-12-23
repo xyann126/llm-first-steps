@@ -1,0 +1,12 @@
+# 不打进镜像的东西：本地环境、密钥、运行产物
+# （镜像要“干净”：拿到任何一台机器上都能从零长出来）
+.env
+.venv/
+__pycache__/
+*.pyc
+.git/
+.gitignore
+logs/
+.DS_Store
+rag_index.json
+rag_index.npz

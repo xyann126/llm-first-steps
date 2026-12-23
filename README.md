@@ -165,6 +165,39 @@ python bench.py --mode chat --concurrency 5 --total 5        # 5 个并发同时
 
 结论：助手串行时，加并发不会提高吞吐（0.80 次/秒不变），只会把时间花在排队上；所以并发上限 + 限流是保护，而不是加速。
 
+### 容器化（Day 18）
+
+三个文件：`Dockerfile`（怎么造镜像）｜`.dockerignore`（哪些东西不进镜像）｜`docker-compose.yml`（一条命令起服务）。
+
+```bash
+docker build -t campus-agent:day18 .                 # 造镜像（首次约 6 分钟，主要是下 torch）
+docker run -d --name campus-agent -p 8000:8000 --env-file .env campus-agent:day18
+docker ps                                            # STATUS 里出现 (healthy)
+docker logs campus-agent                             # 服务日志
+docker stop campus-agent && docker rm campus-agent   # 停掉并删除容器
+# 或者用 compose：docker compose up -d --build
+```
+
+要点：
+
+- `.env` 不进镜像（被 `.dockerignore` 挡掉），运行时用 `--env-file .env` 传；换台机器只换 key
+- 镜像里没有 `.venv` 和本地索引：`RUN python rag_build.py` 在构建时下载 embedding 模型并重建索引（25 块 × 512 维）
+- 容器里 `HOST` 必须是 `0.0.0.0`（`127.0.0.1` 只有容器自己能访问），Dockerfile 里已设好
+- torch 装 CPU 版（`--index-url https://download.pytorch.org/whl/cpu`）：PyPI 默认的 Linux 版会拖来 2 GB 多的 CUDA 包
+- 国内网络：OrbStack 的 Docker daemon 配了镜像加速（`~/.orbstack/config/docker.json`），pip 用清华源，模型用 hf-mirror
+
+实测（macOS / OrbStack / arm64）：
+
+| 项 | 结果 |
+|---|---|
+| 镜像 `campus-agent:day18` | 磁盘占用 2.23 GB（压缩内容 495 MB） |
+| 分层 | torch(CPU) 867 MB + 其它依赖 611 MB + 模型与索引 98 MB + 代码 0.2 MB |
+| 构建耗时 | 约 6 分钟（主要是下载） |
+| 容器启动 | 约 5 秒（模型在镜像里，不用联网） |
+| `/health` | `200`，`chunks: 25`，Docker 体检 `(healthy)` |
+| `/api/search` | `200`，298 ms |
+| `/api/chat`「国家奖学金多少钱？」 | `200`，0.91 s，调 `handbook_search`，引用 1 条 |
+
 ## 进度
 
 - [x] Day 0：环境和 API key
@@ -183,3 +216,4 @@ python bench.py --mode chat --concurrency 5 --total 5        # 5 个并发同时
 - [x] Day 15：本地网页版 `web_app.py` + `web_ui.html`（Flask 后端 + 聊天页面）
 - [x] Day 16：RAG 部署（一）服务化：配置外置、`/health`、`/api/search`、统一返回格式、请求日志与耗时
 - [x] Day 17：RAG 部署（二）并发与限流：排队上限/超时（503）、IP 限流（429）、压测脚本 `bench.py`（P50/P95/吞吐）
+- [x] Day 18：RAG 部署（三）容器化：`Dockerfile` + `.dockerignore` + `docker-compose.yml`，镜像 2.23 GB，容器内 `/health` `/api/search` `/api/chat` 验证通过
