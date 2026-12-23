@@ -1,8 +1,8 @@
 """Day 13 · 评测校园问答助手（campus_agent）——在手册 RAG 评测上，加上 agent 层的检查
 
 评测集：
-  eval_set.json         42 道手册题（可答 34 + 无答案 8）——沿用 RAG 评测用过的题
-  agent_eval_extra.json 12 道新题：天气 / 时间 / 算术 / 闲聊 / 混合
+  eval_set.json         135 道手册题（可答 110 + 无答案 25）——沿用 RAG 评测用过的题
+  agent_eval_extra.json 15 道新题：天气 / 时间 / 算术 / 闲聊 / 混合 / 手册混合
 
 查什么：
   手册可答题：有没有调 handbook_search、要点全不全、引用编号合不合法
@@ -10,8 +10,8 @@
   新题：该调的工具调了没（不该调的没乱调）、结果（要点 / 正则 / 引用）对不对
 
 运行：
-  .venv/bin/python eval_agent.py            # 54 题全量（约 4~6 分钟）
-  .venv/bin/python eval_agent.py --quick    # 手册可答题均匀抽 9 道 + 8 道无答案 + 12 道新题（约 2 分钟）
+  .venv/bin/python eval_agent.py            # 150 题全量（约 6~10 分钟）
+  .venv/bin/python eval_agent.py --quick    # 手册可答题均匀抽 27 道 + 25 道无答案 + 15 道新题（约 3 分钟）
 """
 
 import json
@@ -52,7 +52,7 @@ def main() -> None:
     answerable = [q for q in handbook if q["source"] is not None]
     no_answer = [q for q in handbook if q["source"] is None]
     if quick:
-        answerable = answerable[::4]  # 34 道里均匀抽 9 道
+        answerable = answerable[::4]  # 110 道里均匀抽 27 道
 
     print(f"开始评测校园助手：手册可答题 {len(answerable)} + 无答案题 {len(no_answer)} + 新题 {len(extra)}"
           + ("（--quick 抽样）" if quick else "") + "\n")

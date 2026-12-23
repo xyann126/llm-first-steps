@@ -93,7 +93,7 @@ def get_time(city: str) -> str:
 
 @tool
 def get_weather(city: str) -> str:
-    """查询某个城市明天的天气。city 传城市名，例如 北京、上海、纽约、伦敦、东京。"""
+    """查询某个城市现在的天气和明天的天气预报（实时数据）。city 传城市名，例如 北京、上海、纽约、伦敦、东京。"""
     return _get_weather(city)
 
 

@@ -1,14 +1,17 @@
 [
-  {"type": "weather", "question": "北京明天天气怎么样？", "must_tools": ["get_weather"], "expect": [["暴雨"], ["0~2", "0～2", "0-2", "0到2"]]},
-  {"type": "weather", "question": "上海和北京明天天气怎么样？", "must_tools": ["get_weather"], "expect": [["多云"], ["8~15", "8～15", "8-15", "8到15"], ["暴雨"]]},
+  {"type": "weather", "question": "北京明天天气怎么样？", "must_tools": ["get_weather"], "expect": [["北京"], ["明天"]], "regex": ["℃|度"]},
+  {"type": "weather", "question": "上海和北京明天天气怎么样？", "must_tools": ["get_weather"], "expect": [["上海"], ["北京"]], "regex": ["℃|度"]},
+  {"type": "weather", "question": "现在北京多少度？", "must_tools": ["get_weather"], "expect": [["北京"]], "regex": ["℃|度"]},
+  {"type": "weather", "question": "纽约现在天气怎么样？", "must_tools": ["get_weather"], "expect": [["纽约"]], "regex": ["℃|度"]},
   {"type": "time", "question": "北京现在几点？", "must_tools": ["get_time"], "regex": ["\\d{1,2}[:：]\\d{2}|\\d{1,2}点"], "expect": []},
+  {"type": "time", "question": "伦敦现在几点？", "must_tools": ["get_time"], "regex": ["\\d{1,2}[:：]\\d{2}|\\d{1,2}点"], "expect": []},
   {"type": "calc", "question": "37*19 等于多少？", "must_tools": ["calc"], "expect": [["703"]]},
   {"type": "calc", "question": "帮我算一下 (12+8)*3", "must_tools": ["calc"], "expect": [["60"]]},
-  {"type": "multi", "question": "北京现在几点？明天天气怎么样？", "must_tools": ["get_time", "get_weather"], "regex": ["\\d{1,2}[:：]\\d{2}|\\d{1,2}点"], "expect": [["暴雨"]]},
+  {"type": "multi", "question": "北京现在几点？明天天气怎么样？", "must_tools": ["get_time", "get_weather"], "regex": ["\\d{1,2}[:：]\\d{2}|\\d{1,2}点", "℃|度"], "expect": [["北京"]]},
+  {"type": "multi", "question": "借书逾期怎么罚？顺便帮我算一下 12*12", "must_tools": ["handbook_search", "calc"], "expect": [["0.1"], ["144"]], "need_cite": true},
+  {"type": "multi", "question": "帮我算一下 25*4，再告诉我上海现在天气", "must_tools": ["calc", "get_weather"], "expect": [["100"], ["上海"]], "regex": ["℃|度"]},
   {"type": "chat", "question": "你好，用一句话介绍一下你自己", "must_tools": [], "forbid_tools": ["handbook_search", "get_time", "get_weather", "calc"], "expect": []},
   {"type": "chat", "question": "什么是 RAG？用一句话解释", "must_tools": [], "forbid_tools": ["handbook_search", "get_time", "get_weather", "calc"], "expect": []},
-  {"type": "multi", "question": "借书逾期怎么罚？顺便帮我算一下 12*12", "must_tools": ["handbook_search", "calc"], "expect": [["0.1"], ["144"]], "need_cite": true},
   {"type": "handbook", "question": "国家奖学金和学业奖学金分别奖励多少钱？", "must_tools": ["handbook_search"], "expect": [["2万", "两万"], ["1.2万"], ["0.8万"], ["0.4万"]], "need_cite": true},
-  {"type": "handbook", "question": "宿舍能用多大功率的电器？图书馆晚上几点闭馆？", "must_tools": ["handbook_search"], "expect": [["800"], ["22:00", "22点", "10点", "十点"]], "need_cite": true},
-  {"type": "multi", "question": "帮我算一下 25*4，再告诉我北京明天什么天气", "must_tools": ["calc", "get_weather"], "expect": [["100"], ["暴雨"]]}
+  {"type": "handbook", "question": "宿舍能用多大功率的电器？图书馆晚上几点闭馆？", "must_tools": ["handbook_search"], "expect": [["800"], ["22:00", "22点", "10点", "十点"]], "need_cite": true}
 ]

@@ -1,4 +1,4 @@
-"""Day 9 · RAG 评测：拿 41 道固定题目，量一量检索和回答的质量
+"""Day 9 · RAG 评测：拿 135 道固定题目（可答 110 + 无答案 25），量一量检索和回答的质量
 
 运行：.venv/bin/python eval_rag.py
 前提：先跑过 rag_build.py；.env 里有 DeepSeek key（每题调一次模型）

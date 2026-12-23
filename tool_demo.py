@@ -6,6 +6,9 @@
 import json
 import os
 import re
+import time
+import urllib.parse
+import urllib.request
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -58,14 +61,87 @@ FAKE_WEATHER = {
     "东京": ("晴", "7~14℃"),
 }
 
+# Open-Meteo 的 WMO 天气代码 → 中文
+WEATHER_CN = {
+    0: "晴", 1: "晴间多云", 2: "多云", 3: "阴",
+    45: "雾", 48: "雾凇",
+    51: "小毛毛雨", 53: "毛毛雨", 55: "大毛毛雨",
+    56: "冻毛毛雨", 57: "冻毛毛雨",
+    61: "小雨", 63: "中雨", 65: "大雨",
+    66: "冻雨", 67: "冻雨",
+    71: "小雪", 73: "中雪", 75: "大雪", 77: "米雪",
+    80: "阵雨", 81: "中阵雨", 82: "强阵雨",
+    85: "小阵雪", 86: "大阵雪",
+    95: "雷阵雨", 96: "雷阵雨伴冰雹", 99: "雷阵雨伴冰雹",
+}
+
+# 外国城市用英文名去查（Open-Meteo 的地名库对中文译名识别不好）；中文城市名直接查
+CITY_QUERY = {
+    "纽约": "New York", "伦敦": "London", "东京": "Tokyo", "巴黎": "Paris",
+    "首尔": "Seoul", "新加坡": "Singapore", "洛杉矶": "Los Angeles",
+    "旧金山": "San Francisco", "悉尼": "Sydney", "柏林": "Berlin", "莫斯科": "Moscow",
+}
+
+_weather_cache: dict[str, tuple[float, str]] = {}
+_WEATHER_TTL = 600  # 同一个城市 10 分钟内不重复请求，省得被接口限流
+
+
+def _get_json(url: str, timeout: float = 8):
+    req = urllib.request.Request(url, headers={"User-Agent": "campus-agent/1.0"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def _fetch_weather(city: str) -> str:
+    """真去查：先城市名→经纬度（geocoding），再用经纬度取当前天气 + 今明两天预报（forecast）。"""
+    query = CITY_QUERY.get(city, city)
+    geo = _get_json("https://geocoding-api.open-meteo.com/v1/search?" + urllib.parse.urlencode(
+        {"name": query, "count": 1, "language": "zh", "format": "json"}))
+    places = geo.get("results") or []
+    if not places:
+        raise ValueError(f"找不到城市「{city}」")
+    place = places[0]
+
+    fc = _get_json("https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode({
+        "latitude": place["latitude"],
+        "longitude": place["longitude"],
+        "current": "temperature_2m,weather_code",
+        "daily": "weather_code,temperature_2m_max,temperature_2m_min",
+        "timezone": "auto",
+        "forecast_days": 2,
+    }))
+
+    cur_t = round(fc["current"]["temperature_2m"])
+    cur_desc = WEATHER_CN.get(int(fc["current"]["weather_code"]), "未知")
+    i = 1 if len(fc["daily"]["time"]) > 1 else 0  # daily[0] 是今天，daily[1] 是明天
+    tom_desc = WEATHER_CN.get(int(fc["daily"]["weather_code"][i]), "未知")
+    lo = round(fc["daily"]["temperature_2m_min"][i])
+    hi = round(fc["daily"]["temperature_2m_max"][i])
+    return (f"{city}：现在 {cur_t}℃，{cur_desc}；"
+            f"明天（{fc['daily']['time'][i]}）{tom_desc}，气温 {lo}~{hi}℃")
+
 
 def get_weather(city: str) -> str:
-    """查询某个城市明天的天气（练习用模拟数据，真实项目里换成天气 API）。"""
-    data = FAKE_WEATHER.get(city.strip())
-    if data is None:
-        return f"暂无 {city} 的天气数据（支持：{'、'.join(FAKE_WEATHER)}）"
-    condition, temp = data
-    return f"{city}明天{condition}，气温 {temp}"
+    """查询某个城市现在的天气和明天的天气预报（Open-Meteo 实时接口，免费无需 key）。
+
+    查不到或网络不通时退回 FAKE_WEATHER 的示例数据，保证离线也能演示。
+    """
+    city = (city or "").strip()
+    if not city:
+        return "请告诉我城市名，例如：北京"
+    cached = _weather_cache.get(city)
+    if cached and time.time() - cached[0] < _WEATHER_TTL:
+        return cached[1]
+    try:
+        text = _fetch_weather(city)
+        _weather_cache[city] = (time.time(), text)
+        return text
+    except Exception as exc:
+        data = FAKE_WEATHER.get(city)
+        if data is None:
+            return f"暂时查不到 {city} 的天气（{exc}）"
+        condition, temp = data
+        return f"{city}明天{condition}，气温 {temp}（实时接口暂时不可用，以上为示例数据）"
 
 
 # 函数名 -> 函数对象：模型只给名字，我们照名字找函数
@@ -106,7 +182,7 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "get_weather",
-            "description": "查询某个城市明天的天气（天气状况和气温）。用户问天气、下雨、冷不冷时使用。",
+            "description": "查询某个城市现在的天气和明天的天气预报（实时数据：天气状况、气温）。用户问天气、下雨、冷不冷时使用。",
             "parameters": {
                 "type": "object",
                 "properties": {

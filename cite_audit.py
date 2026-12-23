@@ -2,7 +2,7 @@
 
 eval_agent.py 只查了“回答里的 [n] 是工具发过的编号”——编号合法 ≠ 引对了：
 模型可能把甲句的结论标到讲乙事的资料块上（编号合法，但内容对不上）。
-这里在“一定会带引用”的题上（eval_set 34 道可答 + extra 3 道 need_cite = 37 道）做两路核对：
+这里在“一定会带引用”的题上（eval_set 110 道可答 + extra 3 道 need_cite = 113 道）做两路核对：
 
   1. 数字核对（规则，便宜）：引句里的阿拉伯数字（如 800、22:00、1.2）要能在被引资料里找到
   2. 内容核对（模型当裁判）：把（引句, 资料原文）交给模型判 SUPPORTED / PARTIAL / UNSUPPORTED
@@ -13,8 +13,8 @@ eval_agent.py 只查了“回答里的 [n] 是工具发过的编号”——编�
   如果是 [1][2] 连着标，后一个的引句为空，就退回整句（两个编号都对整句负责）。
 
 运行：
-  .venv/bin/python cite_audit.py --quick   # 抽样 9 + 3 = 12 题
-  .venv/bin/python cite_audit.py           # 37 题全量（约 2 分钟）
+  .venv/bin/python cite_audit.py --quick   # 抽样 27 + 3 = 30 题
+  .venv/bin/python cite_audit.py           # 113 题全量（约 5~8 分钟）
 """
 
 import json
@@ -139,7 +139,7 @@ def main() -> None:
 
     questions = [q["question"] for q in handbook if q["source"] is not None]
     if quick:
-        questions = questions[::4]  # 34 道里均匀抽 9 道
+        questions = questions[::4]  # 110 道里均匀抽 27 道
     questions += [q["question"] for q in extra if q.get("need_cite")]  # 3 道多跳题固定跑
 
     print(f"引用内容核查：{len(questions)} 道题" + ("（--quick 抽样）" if quick else "") + "\n")

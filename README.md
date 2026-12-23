@@ -32,21 +32,21 @@ python check_env.py
 |---|---|
 | `hello_llm.py` | 第一个模型请求：回复、model、finish_reason、usage |
 | `chat.py` | 多轮对话 + 流式输出 + 历史裁剪 |
-| `tool_demo.py` | 手写 function calling：get_time / calc / get_weather |
+| `tool_demo.py` | 手写 function calling：get_time / calc / get_weather（Open-Meteo 实时天气，失败回退示例数据） |
 | `agent_cli.py` | 多轮对话 + 流式 + 工具调用合体 |
 | `embedding_demo.py` | embedding 初体验：句子向量与余弦相似度 |
-| `rag_docs/` | RAG 示例知识库（6 篇虚构文档，仅作练习） |
+| `rag_docs/` | RAG 示例知识库（14 篇虚构文档、83 块，仅作练习） |
 | `rag_build.py` | RAG 建库：切块 → 向量化 → 存索引 |
 | `rag.py` | RAG 问答：检索 top 3 → 拼 prompt → DeepSeek 带引用回答 |
-| `eval_set.json` | RAG 评测集：42 题（34 道可回答 + 8 道无答案） |
+| `eval_set.json` | RAG 评测集：135 题（110 道可回答 + 25 道无答案） |
 | `eval_rag.py` | RAG 自动评测：检索 / 要点 / 引用 / 拒答 |
 | `langchain_demo.py` | LangChain 入门：ChatOpenAI 的 invoke / stream |
 | `langchain_agent.py` | 用 `@tool` + `create_agent` 重写工具调用 |
 | `langchain_rag.py` | 用 LangChain 组件重写 RAG（切块 / 向量库 / 检索 / 链） |
 | `langgraph_rag.py` | LangGraph 状态图版 RAG：检索 → 评分 → 改写 → 再检索 |
 | `campus_agent.py` | 综合项目：校园问答助手（agent 自己决定查手册 / 调工具） |
-| `agent_eval_extra.json` | 助手的 12 道扩展评测题（天气 / 时间 / 算术 / 闲聊 / 混合） |
-| `eval_agent.py` | 助手自动评测（54 题，含 `--quick` 抽样） |
+| `agent_eval_extra.json` | 助手的 15 道扩展评测题（天气 / 时间 / 算术 / 闲聊 / 混合 / 手册混合） |
+| `eval_agent.py` | 助手自动评测（150 题，含 `--quick` 抽样） |
 | `cite_audit.py` | 引用内容核查：`[n]` 那处资料到底支不支持这句话（数字核对 + 模型裁判） |
 | `web_app.py` | 网页版后端（Flask）：`/` 发页面、`/api/chat` 调助手返回回答 + 轨迹 + 引用 |
 | `web_ui.html` | 网页版前端：聊天气泡、调用轨迹折叠面板、引用资料卡片 |
@@ -61,7 +61,7 @@ python eval_rag.py    # 评测
 python langchain_rag.py
 python langgraph_rag.py
 python campus_agent.py      # 交互式校园助手
-python eval_agent.py        # 助手评测（--quick 抽样，约 40 秒）
+python eval_agent.py --quick  # 助手评测抽样（全量约 3 分钟；--quick 约 1 分钟）
 python cite_audit.py        # 引用内容核查（--quick 抽样，约 25 秒）
 python web_app.py           # 网页版：浏览器打开 http://127.0.0.1:8000
 ```
@@ -70,43 +70,54 @@ python web_app.py           # 网页版：浏览器打开 http://127.0.0.1:8000
 
 ## 手写 RAG 评测结果
 
-`eval_rag.py` 在 42 道题上的结果（`temperature=0`）：
+`eval_rag.py` 在 135 道题上的结果（可答 110 + 无答案 25，`temperature=0`）：
 
 | 指标 | 结果 |
 |---|---|
-| 检索命中率（期望块出现在 top 3） | 34/34 = 100% |
-| 要点全覆盖 | 34/34 = 100% |
-| 引用标注正确 | 34/34 = 100% |
-| 无答案题正确拒答 | 8/8 = 100% |
+| 检索命中率（期望块出现在 top 3） | 110/110 = 100% |
+| 要点全覆盖 | 110/110 = 100% |
+| 要点命中比例（按小点算） | 150/150 = 100% |
+| 引用标注正确 | 110/110 = 100% |
+| 无答案题正确拒答 | 25/25 = 100% |
 
-说明：知识库只有 6 篇、25 块且为自建虚构文档，题目与文档对应比较直接，分数会偏乐观。
+说明：知识库 14 篇、83 块，均为自建虚构文档，题目与文档对应比较直接，分数会偏乐观（真实场景要难得多）。
+
+扩容记录：知识库从 6 篇 / 25 块 → **14 篇 / 83 块**（新增选课与教务、校园交通与出入、学生组织与社团、学术活动与实践、生活服务与设施、就业与职业发展、资助与心理健康、校园安全与应急 8 篇）；评测集从 42 题 → **135 题**（可答 110 + 无答案 25）。原来 8 道无答案题里“校车几点发车 / 有哪些社团 / 研究生可以转专业吗”3 道被新文档覆盖，改成了可答题，另外补了 20 道新无答案题。
 
 `langchain_rag.py` 的检索结果与手写版一致（改用 `MarkdownHeaderTextSplitter` 按标题切块后）；`langgraph_rag.py` 演示了检索分数不够 → 改写问题 → 再检索的循环。
 
 ## 校园问答助手评测结果
 
-`campus_agent.py` 在 54 道题上的结果（`temperature=0`，`eval_agent.py`）：
+`campus_agent.py` 在 150 道题上的结果（`temperature=0`，`eval_agent.py`）：
 
 | 类别 | 指标 | 结果 |
 |---|---|---|
-| 手册可答题 34 道 | 调了 handbook_search | 34/34 = 100% |
-| | 要点覆盖 | 34/34 = 100% |
-| | 引用编号合法 | 34/34 = 100% |
-| 手册无答案题 8 道 | 先查手册且正确拒答 | 8/8 = 100% |
-| 新增题 12 道 | 工具选择正确 | 12/12 = 100% |
-| | 结果正确（要点 / 正则 / 引用） | 12/12 = 100% |
+| 手册可答题 110 道 | 调了 handbook_search | 110/110 = 100% |
+| | 要点覆盖 | 110/110 = 100% |
+| | 引用编号合法 | 110/110 = 100% |
+| 手册无答案题 25 道 | 先查手册且正确拒答 | 25/25 = 100% |
+| 新增题 15 道 | 工具选择正确 | 15/15 = 100% |
+| | 结果正确（要点 / 正则 / 引用） | 15/15 = 100% |
+
+天气工具 `get_weather` 接的是 Open-Meteo 实时接口（当前气温 + 明天预报，同一城市 10 分钟内缓存，接口不通时退回示例数据）。评测里天气题只查“有没有调 `get_weather`、回答里有没有气温、城市对不对”，不写死具体温度。
 
 引用去重：多次调 `handbook_search` 时，同一块资料共用一个编号（全局登记表 `cited`，每题 `reset_citations()` 清空），避免两次检索各自从 `[1]` 编号导致引用撞号。
 
 ## 引用内容核查（`cite_audit.py`）
 
-`eval_agent.py` 只查了“`[n]` 是工具发过的编号”，编号合法不等于引对了。`cite_audit.py` 在 37 道会带引用的题上进一步核对“这句结论是否真被 `[n]` 那段资料支持”：
+`eval_agent.py` 只查了“`[n]` 是工具发过的编号”，编号合法不等于引对了。`cite_audit.py` 在 113 道会带引用的题上进一步核对“这句结论是否真被 `[n]` 那段资料支持”：
 
 - **切引句**：一个 `[n]` 负责它前面、上一个 `[n]` 之后的文字；`[1][2]` 连着标或整句只有一个引用时退回整句；列表项、领起句（“材料如下”）会带上上下文
 - **数字核对**（规则）：引句里的阿拉伯数字要能在被引资料里找到，如 `800`、`22:00`、`1.2`
 - **内容核对**（模型裁判）：把（引句, 资料原文）交给模型判 `SUPPORTED / PARTIAL / UNSUPPORTED`
 
-结果：37 题共 **67 处引用**，编号是工具发过的 67/67 = 100%，数字核对 52/53 = 98%，内容支持 66/67 = 99%（PARTIAL 1）。那条 PARTIAL 是模型把国家助学金和学业奖学金两段捏在一句里、只标了前一个资料的号；为此在 `SYSTEM_PROMPT` 补了一条“引用要贴着结论，一句话只讲一件事，不要把几份资料并成一句只标一个号”。（模型的回答每次措辞略有不同，数字会有小幅波动，`--quick` 25 秒、全量约 1 分钟。）
+结果：113 题共 **221 处引用**，编号是工具发过的 221/221 = 100%，数字核对 138/139 = 99%，内容支持 217/221 = 98%（PARTIAL 2、UNSUPPORTED 2）。被标出的 4 条人工看过：
+
+- 1 条是模型把两段资料并成一句、只标了前一个号（老毛病偶发，早先在 42 题版也出现过一次）
+- 1 条是题目自己多写了“校外车辆”，资料只写“临时停车每小时 5 元”——题目措辞比资料更具体
+- 2 条回答本身逐条标了 `[1]` 没有问题，是核查脚本把“需要办理以下手续：”这类领起句连同后面的列表当成一整句来核对，属于切句的边界情况
+
+`SYSTEM_PROMPT` 里保留了那条“引用要贴着结论，一句话只讲一件事，不要把几份资料并成一句只标一个号”。（模型回答每次措辞略有不同，数字会小幅波动；全量约 3 分钟，`--quick` 约 1 分钟。）
 
 ## 网页版（本地）
 
@@ -181,7 +192,7 @@ docker stop campus-agent && docker rm campus-agent   # 停掉并删除容器
 要点：
 
 - `.env` 不进镜像（被 `.dockerignore` 挡掉），运行时用 `--env-file .env` 传；换台机器只换 key
-- 镜像里没有 `.venv` 和本地索引：`RUN python rag_build.py` 在构建时下载 embedding 模型并重建索引（25 块 × 512 维）
+- 镜像里没有 `.venv` 和本地索引：`RUN python rag_build.py` 在构建时下载 embedding 模型并重建索引（83 块 × 512 维）
 - 容器里 `HOST` 必须是 `0.0.0.0`（`127.0.0.1` 只有容器自己能访问），Dockerfile 里已设好
 - torch 装 CPU 版（`--index-url https://download.pytorch.org/whl/cpu`）：PyPI 默认的 Linux 版会拖来 2 GB 多的 CUDA 包
 - 国内网络：OrbStack 的 Docker daemon 配了镜像加速（`~/.orbstack/config/docker.json`），pip 用清华源，模型用 hf-mirror
@@ -194,7 +205,7 @@ docker stop campus-agent && docker rm campus-agent   # 停掉并删除容器
 | 分层 | torch(CPU) 867 MB + 其它依赖 611 MB + 模型与索引 98 MB + 代码 0.2 MB |
 | 构建耗时 | 约 6 分钟（主要是下载） |
 | 容器启动 | 约 5 秒（模型在镜像里，不用联网） |
-| `/health` | `200`，`chunks: 25`，Docker 体检 `(healthy)` |
+| `/health` | `200`，`chunks: 83`，Docker 体检 `(healthy)` |
 | `/api/search` | `200`，298 ms |
 | `/api/chat`「国家奖学金多少钱？」 | `200`，0.91 s，调 `handbook_search`，引用 1 条 |
 
@@ -217,3 +228,4 @@ docker stop campus-agent && docker rm campus-agent   # 停掉并删除容器
 - [x] Day 16：RAG 部署（一）服务化：配置外置、`/health`、`/api/search`、统一返回格式、请求日志与耗时
 - [x] Day 17：RAG 部署（二）并发与限流：排队上限/超时（503）、IP 限流（429）、压测脚本 `bench.py`（P50/P95/吞吐）
 - [x] Day 18：RAG 部署（三）容器化：`Dockerfile` + `.dockerignore` + `docker-compose.yml`，镜像 2.23 GB，容器内 `/health` `/api/search` `/api/chat` 验证通过
+- [x] 知识库与评测扩容：知识库 14 篇 / 83 块；评测集 135 题 + 助手 150 题全部通过；`get_weather` 接 Open-Meteo 实时天气（失败回退示例数据）
